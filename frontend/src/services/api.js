@@ -1,11 +1,6 @@
 import axios from 'axios';
 import { API_URL } from './config';
-const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+const response = await fetch(`${API_URL}/crops`);
 
 // Request interceptor to add auth token
 api.interceptors.request.use(

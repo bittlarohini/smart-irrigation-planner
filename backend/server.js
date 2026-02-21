@@ -9,7 +9,7 @@ const app = express();
 // Middleware
 app.use(cors({
   origin: process.env.NODE_ENV === 'production' 
-    ? ['https://smart-irrigation-frontend.onrender.com'] 
+    ? ['https://your-frontend.onrender.com'] 
     : 'http://localhost:3000',
   credentials: true
 }));
@@ -20,18 +20,20 @@ app.use('/api/crops', require('./routes/crops'));
 app.use('/api/soil', require('./routes/soil'));
 app.use('/api/irrigation', require('./routes/irrigation'));
 
-// Serve static frontend in production
+// IMPORTANT: Serve static frontend in production
 if (process.env.NODE_ENV === 'production') {
+  // Serve static files from the frontend build folder
   app.use(express.static(path.join(__dirname, '../frontend/build')));
   
+  // For any route not matching API, serve the React app
   app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, '../frontend/build', 'index.html'));
   });
 }
 
 // MongoDB connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/irrigation_planner')
-  .then(() => console.log('✅ MongoDB Connected Successfully'))
+mongoose.connect(process.env.MONGODB_URI)
+  .then(() => console.log('✅ MongoDB Connected'))
   .catch(err => console.error('❌ MongoDB Connection Error:', err));
 
 const PORT = process.env.PORT || 5000;
