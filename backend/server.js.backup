@@ -1,0 +1,93 @@
+# Create the server.js file with the corrected code
+@"
+const express = require('express');
+const mongoose = require('mongoose');
+const cors = require('cors');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// Connect to MongoDB
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/irrigation_planner')
+  .then(() => console.log('✅ MongoDB Connected Successfully'))
+  .catch(err => console.log('❌ MongoDB Connection Error:', err));
+
+// Simple test route
+app.get('/api/test', (req, res) => {
+  res.json({ message: 'Backend is working!' });
+});
+
+// Crop data
+const crops = [
+  { name: 'Rice', icon: '🌾', waterRequirement: 8 },
+  { name: 'Wheat', icon: '🌾', waterRequirement: 5 },
+  { name: 'Corn', icon: '🌽', waterRequirement: 6 },
+  { name: 'Tomato', icon: '🍅', waterRequirement: 4 },
+  { name: 'Potato', icon: '🥔', waterRequirement: 4.5 },
+  { name: 'Cotton', icon: '🌿', waterRequirement: 5.5 },
+  { name: 'Sugarcane', icon: '🎋', waterRequirement: 9 },
+  { name: 'Vegetables', icon: '🥬', waterRequirement: 3.5 }
+];
+
+app.get('/api/crops', (req, res) => {
+  res.json({ data: crops });
+});
+
+// Soil data
+const soils = [
+  { type: 'Sandy', waterRetention: 30 },
+  { type: 'Clay', waterRetention: 80 },
+  { type: 'Loamy', waterRetention: 60 },
+  { type: 'Silty', waterRetention: 70 },
+  { type: 'Peaty', waterRetention: 75 },
+  { type: 'Chalky', waterRetention: 45 }
+];
+
+app.get('/api/soil', (req, res) => {
+  res.json({ data: soils });
+});
+
+// Irrigation calculation endpoint
+app.get('/api/irrigation/schedule', (req, res) => {
+  const { cropType, soilType, season = 'spring' } = req.query;
+  
+  const crop = crops.find(c => c.name === cropType);
+  const soil = soils.find(s => s.type === soilType);
+  
+  if (!crop || !soil) {
+    return res.status(404).json({ message: 'Crop or soil not found' });
+  }
+  
+  const seasonFactors = { summer: 1.3, winter: 0.7, monsoon: 0.4, spring: 1.0 };
+  const soilFactors = { Sandy: 1.3, Clay: 0.7, Loamy: 1.0, Silty: 0.9, Peaty: 0.8, Chalky: 1.2 };
+  
+  const waterAmount = crop.waterRequirement * (soilFactors[soilType] || 1.0) * (seasonFactors[season] || 1.0);
+  const frequency = Math.round(7 / (2 * (soilFactors[soilType] || 1.0) * (seasonFactors[season] || 1.0)));
+  
+  res.json({
+    success: true,
+    schedule: {
+      waterAmount: Math.round(waterAmount * 10) / 10,
+      frequency: frequency,
+      nextIrrigation: new Date(Date.now() + frequency * 24 * 60 * 60 * 1000),
+      tips: [
+        "💧 Water in early morning or late evening",
+        soilType === 'Sandy' ? '🏖️ Sandy soil drains quickly - water more frequently' : 
+        soilType === 'Clay' ? '🧱 Clay soil retains water - avoid overwatering' : 
+        '🌱 Maintain regular schedule',
+        season === 'summer' ? '☀️ Increase watering during summer' :
+        season === 'winter' ? '❄️ Reduce watering in winter' :
+        season === 'monsoon' ? '🌧️ Skip irrigation on rainy days' :
+        '🌸 Regular watering schedule'
+      ]
+    }
+  });
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`✅ Server running on port ${PORT}`);
+});
+"@ | Out-File -FilePath server.js -Encoding UTF8
