@@ -16,7 +16,6 @@ export const AuthProvider = ({ children }) => {
   const [language, setLanguage] = useState('english');
 
   useEffect(() => {
-    // Check for saved user on startup
     const savedUser = localStorage.getItem('user');
     if (savedUser) {
       setUser(JSON.parse(savedUser));
@@ -26,41 +25,21 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     try {
-      // For demo purposes - in production, this would call your backend
-      // Mock authentication
       if (email && password) {
         const userData = {
           id: Date.now(),
           name: email.split('@')[0],
           email,
-          farmLocation: 'Hyderabad',
-          farmSize: 5,
-          preferredLanguage: language,
+          farmLocation: '',
+          farmSize: '',
+          preferredLanguage: 'english',
           joinDate: new Date().toISOString()
         };
-        
         localStorage.setItem('user', JSON.stringify(userData));
         setUser(userData);
         return { success: true };
       }
       throw new Error('Invalid credentials');
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  };
-
-  const register = async (userData) => {
-    try {
-      // Mock registration
-      const newUser = {
-        id: Date.now(),
-        ...userData,
-        joinDate: new Date().toISOString()
-      };
-      
-      localStorage.setItem('user', JSON.stringify(newUser));
-      setUser(newUser);
-      return { success: true };
     } catch (error) {
       return { success: false, error: error.message };
     }
@@ -88,7 +67,6 @@ export const AuthProvider = ({ children }) => {
     language,
     setLanguage,
     login,
-    register,
     logout,
     updateProfile
   };

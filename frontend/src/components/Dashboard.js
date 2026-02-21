@@ -2,41 +2,54 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Line, Doughnut } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement } from 'chart.js';
-import { getWeatherData, getForecast } from '../services/weatherService';
-import { CROPS, EMERGENCY_CONTACTS, TELANGANA_SCHEMES } from '../utils/constants';
+import { useAuth } from '../context/AuthContext';
+import { FaTint, FaLeaf, FaCalendarAlt, FaSeedling, FaTemperatureHigh, FaWind } from 'react-icons/fa';
+import { WiHumidity, WiRain, WiSunrise } from 'react-icons/wi';
+import toast, { Toaster } from 'react-hot-toast';
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend, ArcElement);
+// Register ChartJS components
+ChartJS.register(
+  CategoryScale, 
+  LinearScale, 
+  PointElement, 
+  LineElement, 
+  Title, 
+  Tooltip, 
+  Legend, 
+  ArcElement
+);
 
 const Dashboard = () => {
-  const [language, setLanguage] = useState('english');
-  const [weather, setWeather] = useState(null);
-  const [forecast, setForecast] = useState([]);
+  const { language } = useAuth();
+  const [weather, setWeather] = useState({
+    temp: 32,
+    humidity: 65,
+    rainfall: 0,
+    windSpeed: 8,
+    condition: 'Sunny'
+  });
+  
   const [stats, setStats] = useState({
     totalWater: 0,
     waterSaved: 0,
     activeCrops: 0,
     nextIrrigation: null,
-    totalCost: 0,
-    electricityCost: 0,
-    pumpMinutes: 0
+    pumpMinutes: 0,
+    electricityCost: 0
   });
-  const [alerts, setAlerts] = useState([]);
-  const [droughtRisk, setDroughtRisk] = useState('low');
-  const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => {
-    loadData();
-    checkWeather();
-    checkDroughtRisk();
-    checkDiseaseRisks();
+    loadStats();
+    checkAlerts();
   }, []);
 
-  const calculateStats = () => {
+  const loadStats = () => {
     const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
+    console.log('Dashboard loading plans:', plans); // Debug log
     
-    const totalWater = plans.reduce((sum, p) => sum + (p.waterAmount * p.area || 0), 0);
+    const totalWater = plans.reduce((sum, p) => sum + (p.totalWater || 0), 0);
     const uniqueCrops = new Set(plans.map(p => p.crop)).size;
-    const pumpMinutes = Math.round(totalWater / 16.67); // 1000 L/hour = 16.67 L/minute
+    const pumpMinutes = Math.round(totalWater / 16.67);
     
     const upcoming = plans
       .filter(p => new Date(p.nextIrrigation) > new Date())
@@ -47,395 +60,265 @@ const Dashboard = () => {
     setStats({
       totalWater: Math.round(totalWater),
       waterSaved: Math.round(totalWater * 0.3),
-      activeCrops: uniqueCrops || 3,
+      activeCrops: uniqueCrops || 0,
       nextIrrigation: upcoming ? new Date(upcoming.nextIrrigation) : null,
-      totalCost: Math.round(electricityCost),
-      electricityCost: electricityCost,
-      pumpMinutes: pumpMinutes
+      pumpMinutes: pumpMinutes,
+      electricityCost: electricityCost
     });
   };
 
-  const loadData = () => {
-    calculateStats();
-  };
-
-  const checkWeather = async () => {
-    const weatherData = await getWeatherData();
-    const forecastData = await getForecast();
-    setWeather(weatherData);
-    setForecast(forecastData);
-    
-    if (weatherData.rainfall > 0) {
-      addAlert('??????? It\'s raining! Skip irrigation today.', 'warning');
+  const checkAlerts = () => {
+    if (weather.rainfall > 0) {
+      toast('🌧️ Raining today - Skip irrigation!', {
+        icon: '🌧️',
+        style: { background: '#e3f2fd' }
+      });
     }
-    
-    if (weatherData.temperature > 40) {
-      addAlert('???? Extreme heat! Increase watering and use mulch.', 'danger');
-      setDroughtRisk('high');
+    if (weather.temp > 40) {
+      toast('🔥 Heat wave! Increase watering', {
+        icon: '🔥',
+        style: { background: '#ffebee' }
+      });
     }
   };
 
-  const checkDroughtRisk = () => {
-    const risk = Math.random() > 0.7 ? 'high' : Math.random() > 0.4 ? 'medium' : 'low';
-    setDroughtRisk(risk);
-    
-    if (risk === 'high') {
-      addAlert('?????? DROUGHT WARNING! Extreme water conservation needed.', 'danger');
-    }
-  };
-
-  const checkDiseaseRisks = () => {
+  // Get real crop distribution data from localStorage
+  const getCropDistributionData = () => {
     const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
     
-    plans.forEach(plan => {
-      const crop = CROPS.find(c => c.name === plan.crop);
-      if (crop && plan.waterAmount > crop.waterNeed * 1.5) {
-        addAlert(`?????? Overwatering risk for ${plan.crop}!`, 'danger');
-      }
-    });
-  };
-
-  const addAlert = (message, type) => {
-    const newAlert = { message, type, id: Date.now() };
-    setAlerts(prev => [newAlert, ...prev].slice(0, 3));
-    setTimeout(() => {
-      setAlerts(prev => prev.filter(a => a.id !== newAlert.id));
-    }, 8000);
-  };
-
-  const speakText = (text) => {
-    if ('speechSynthesis' in window) {
-      if (speaking) {
-        window.speechSynthesis.cancel();
-        setSpeaking(false);
-      } else {
-        const utterance = new SpeechSynthesisUtterance(text);
-        
-        // Set language based on selected language
-        if (language === 'telugu') {
-          utterance.lang = 'te-IN'; // Telugu (India)
-          // Try to find a Telugu voice
-          const voices = window.speechSynthesis.getVoices();
-          const teluguVoice = voices.find(voice => 
-            voice.lang === 'te-IN' || voice.lang.includes('te')
-          );
-          if (teluguVoice) utterance.voice = teluguVoice;
-        } else {
-          utterance.lang = 'en-US';
-        }
-        
-        utterance.rate = 0.9;
-        utterance.pitch = 1;
-        utterance.volume = 1;
-        
-        utterance.onstart = () => setSpeaking(true);
-        utterance.onend = () => setSpeaking(false);
-        utterance.onerror = () => setSpeaking(false);
-        
-        window.speechSynthesis.speak(utterance);
-      }
-    } else {
-      alert('Text-to-speech not supported in this browser');
+    if (plans.length === 0) {
+      // Return default data if no plans
+      return {
+        labels: ['Rice', 'Wheat', 'Vegetables'],
+        datasets: [{
+          data: [45, 30, 25],
+          backgroundColor: ['#4CAF50', '#FFC107', '#2196F3'],
+          borderWidth: 0
+        }]
+      };
     }
-  };
 
-  const checkEligibility = (schemeName) => {
-    const message = language === 'telugu' 
-      ? `???????????? ${schemeName} ???????????????????????? ?????????????????????. ??????????????? ????????????????????? ???????????? ???????????? ????????????????????? ??????????????????????????? ????????????????????????????????????.`
-      : `You are eligible for ${schemeName}. Please contact your nearest agricultural officer for more information.`;
-    
-    alert(message);
-    speakText(message);
-  };
-
-  const handleSummary = () => {
-    const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
-    const totalWater = plans.reduce((sum, p) => sum + (p.waterAmount * p.area || 0), 0);
-    
-    let message = '';
-    if (language === 'telugu') {
-      message = `???????????? ?????????????????? ${totalWater} ?????????????????? ?????????????????? ??????????????????. ???????????? ${plans.length} ???????????? ??????????????? ???????????????????????? ?????????????????????. ???????????? ????????? ${Math.round(totalWater * 0.3)} ?????????????????????.`;
-    } else {
-      message = `Total water used ${totalWater} liters. You have ${plans.length} saved plans. Water saved ${Math.round(totalWater * 0.3)} liters.`;
-    }
-    
-    speakText(message);
-  };
-
-  const toggleLanguage = () => {
-    setLanguage(prev => prev === 'english' ? 'telugu' : 'english');
-  };
-
-  const getWaterUsageData = () => {
-    const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    
-    const today = new Date();
-    const weekData = days.map((_, index) => {
-      const date = new Date(today);
-      date.setDate(date.getDate() - (6 - index));
-      const dayPlans = plans.filter(p => 
-        new Date(p.date).toDateString() === date.toDateString()
-      );
-      return dayPlans.reduce((sum, p) => sum + (p.waterAmount * p.area || 0), 0);
-    });
-    
-    return {
-      labels: days,
-      datasets: [{
-        label: language === 'telugu' ? '???????????? ???????????????????????? (L)' : 'Water Usage (L)',
-        data: weekData.some(d => d > 0) ? weekData : [450, 520, 480, 600, 550, 400, 380],
-        borderColor: '#4CAF50',
-        backgroundColor: 'rgba(76, 175, 80, 0.1)',
-        tension: 0.4
-      }]
-    };
-  };
-
-  const getCropDistribution = () => {
-    const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
+    // Count occurrences of each crop
     const cropCount = {};
-    plans.forEach(p => {
-      cropCount[p.crop] = (cropCount[p.crop] || 0) + 1;
+    plans.forEach(plan => {
+      const crop = plan.crop || 'Unknown';
+      cropCount[crop] = (cropCount[crop] || 0) + 1;
     });
+
+    // Prepare data for chart
+    const labels = Object.keys(cropCount);
+    const data = Object.values(cropCount);
     
-    const crops = Object.keys(cropCount);
-    const values = Object.values(cropCount);
-    
+    // Generate colors for each crop
+    const colors = [
+      '#4CAF50', '#FFC107', '#2196F3', '#FF5722', 
+      '#9C27B0', '#FF9800', '#795548', '#607D8B'
+    ];
+
     return {
-      labels: crops.length ? crops : ['Rice', 'Wheat', 'Vegetables'],
+      labels: labels,
       datasets: [{
-        data: crops.length ? values : [45, 30, 25],
-        backgroundColor: ['#4CAF50', '#2196F3', '#FFC107', '#FF5722', '#9C27B0']
+        data: data,
+        backgroundColor: colors.slice(0, labels.length),
+        borderWidth: 0
       }]
     };
   };
 
-  const t = (key) => {
-    const translations = {
-      dashboard: { english: 'Dashboard', telugu: '?????????????????????????????????' },
-      totalWater: { english: 'Total Water', telugu: '?????????????????? ????????????' },
-      waterSaved: { english: 'Water Saved', telugu: '???????????? ?????????' },
-      activeCrops: { english: 'Active Crops', telugu: '????????????????????? ???????????????' },
-      nextIrrigation: { english: 'Next Irrigation', telugu: '?????????????????? ???????????? ?????????' },
-      pumpTime: { english: 'Pump Time', telugu: '???????????? ????????????' },
-      electricityCost: { english: 'Electricity Cost', telugu: '???????????????????????? ???????????????' },
-      weather: { english: 'Weather', telugu: '????????????????????????' },
-      droughtWarning: { english: 'DROUGHT WARNING! Extreme water conservation needed.', telugu: '??????????????? ????????????????????????! ?????????????????? ????????? ??????????????????.' },
-      checkEligibility: { english: 'Check Eligibility', telugu: '??????????????? ???????????????' },
-      summary: { english: 'Summary', telugu: '?????????????????????' },
-      newPlan: { english: 'New Plan', telugu: '??????????????? ??????????????????' }
-    };
-    return translations[key]?.[language] || key;
+  const waterUsageData = {
+    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    datasets: [{
+      label: 'Water Usage (L)',
+      data: [450, 520, 480, 600, 550, 400, 380],
+      borderColor: '#4CAF50',
+      backgroundColor: 'rgba(76, 175, 80, 0.1)',
+      tension: 0.4,
+      fill: true
+    }]
+  };
+
+  // Get weather icon based on condition
+  const getWeatherIcon = () => {
+    switch(weather.condition) {
+      case 'Sunny': return '☀️';
+      case 'Cloudy': return '☁️';
+      case 'Rainy': return '🌧️';
+      case 'Storm': return '⛈️';
+      case 'Windy': return '💨';
+      default: return '☀️';
+    }
   };
 
   return (
     <div style={styles.container}>
-      {/* Header with Language and Voice Controls */}
+      <Toaster position="top-right" />
+      
+      {/* Header */}
       <div style={styles.header}>
-        <h1>{t('dashboard')}</h1>
-        <div style={styles.headerControls}>
-          <button 
-            style={styles.langButton}
-            onClick={toggleLanguage}
-          >
-            {language === 'english' ? '??????????????????' : 'English'}
-          </button>
-          <button 
-            style={{...styles.voiceButton, backgroundColor: speaking ? '#f44336' : '#4CAF50'}}
-            onClick={() => {
-              const message = language === 'telugu'
-                ? `?????????????????? ???????????? ${stats.totalWater} ?????????????????????. ????????? ??????????????? ???????????? ${stats.waterSaved} ?????????????????????. ${alerts.length} ?????????????????????????????? ?????????????????????.`
-                : `Total water used ${stats.totalWater} liters. Water saved ${stats.waterSaved} liters. ${alerts.length} active alerts.`;
-              speakText(message);
-            }}
-          >
-            {speaking ? '???? Stop' : '???? Speak'}
-          </button>
+        <h1 style={styles.title}>
+          {language === 'telugu' ? 'డాష్‌బోర్డ్' : 'Dashboard'}
+        </h1>
+        <div style={styles.date}>
+          {new Date().toLocaleDateString('en-US', { 
+            weekday: 'long', 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
+          })}
         </div>
       </div>
 
-      {/* Emergency Alerts Banner */}
-      {droughtRisk === 'high' && (
-        <div style={styles.emergencyBanner}>
-          <span style={styles.emergencyIcon}>??????</span>
-          <span style={styles.emergencyText}>{t('droughtWarning')}</span>
-          <button 
-            style={styles.emergencyButton} 
-            onClick={() => speakText(t('droughtWarning'))}
-          >
-            ???? Alert
-          </button>
-        </div>
-      )}
-
-      {/* Active Alerts */}
-      {alerts.map(alert => (
-        <div key={alert.id} style={{
-          ...styles.alert,
-          backgroundColor: alert.type === 'danger' ? '#ffebee' : '#fff3e0',
-          borderLeft: `4px solid ${alert.type === 'danger' ? '#f44336' : '#ff9800'}`
-        }}>
-          {alert.message}
-          <button 
-            style={styles.speakAlertButton}
-            onClick={() => speakText(alert.message)}
-          >
-            ????
-          </button>
-        </div>
-      ))}
-
       {/* Weather Widget */}
-      {weather && (
-        <div style={styles.weatherWidget}>
-          <div style={styles.weatherHeader}>
-            <span>??????? {t('weather')}</span>
-            <button style={styles.refreshButton} onClick={checkWeather}>???</button>
-          </div>
-          <div style={styles.weatherGrid}>
-            <div style={styles.weatherItem} onClick={() => speakText(`Temperature ${weather.temperature} degrees Celsius`)}>??????? {weather.temperature}??C</div>
-            <div style={styles.weatherItem} onClick={() => speakText(`Humidity ${weather.humidity} percent`)}>???? {weather.humidity}%</div>
-            <div style={styles.weatherItem} onClick={() => speakText(`Rainfall ${weather.rainfall} millimeters`)}>??????? {weather.rainfall}mm</div>
-            <div style={styles.weatherItem} onClick={() => speakText(`Wind speed ${weather.windSpeed} kilometers per hour`)}>???? {weather.windSpeed} km/h</div>
-          </div>
-          <div style={styles.forecast}>
-            {forecast.map((day, i) => (
-              <div key={i} style={styles.forecastDay} onClick={() => speakText(`${new Date(day.date).toLocaleDateString('en-US', { weekday: 'long' })} ${day.temperature} degrees, ${day.rainfall > 0 ? 'rain expected' : 'no rain'}`)}>
-                <div>{new Date(day.date).toLocaleDateString('en-US', { weekday: 'short' })}</div>
-                <div>{day.temperature}??C</div>
-                <div>{day.rainfall > 0 ? '???????' : '??????'}</div>
-              </div>
-            ))}
-          </div>
-          {weather.rainfall > 0 && (
-            <div style={styles.rainAlert} onClick={() => speakText('Raining - Skip irrigation today!')}>
-              ??????? Raining - Skip irrigation today!
-            </div>
-          )}
+      <div style={styles.weatherWidget}>
+        <div style={styles.weatherHeader}>
+          <span style={styles.weatherTitle}>
+            {getWeatherIcon()} {language === 'telugu' ? 'వాతావరణం' : 'Weather'}
+          </span>
+          <span style={styles.weatherLocation}>Hyderabad, Telangana</span>
         </div>
-      )}
+        
+        <div style={styles.weatherGrid}>
+          <div style={styles.weatherItem}>
+            <FaTemperatureHigh style={styles.weatherIcon} />
+            <span style={styles.weatherValue}>{weather.temp}°C</span>
+            <span style={styles.weatherLabel}>Temperature</span>
+          </div>
+          
+          <div style={styles.weatherItem}>
+            <WiHumidity style={styles.weatherIcon} />
+            <span style={styles.weatherValue}>{weather.humidity}%</span>
+            <span style={styles.weatherLabel}>Humidity</span>
+          </div>
+          
+          <div style={styles.weatherItem}>
+            <WiRain style={styles.weatherIcon} />
+            <span style={styles.weatherValue}>{weather.rainfall}mm</span>
+            <span style={styles.weatherLabel}>Rainfall</span>
+          </div>
+          
+          <div style={styles.weatherItem}>
+            <FaWind style={styles.weatherIcon} />
+            <span style={styles.weatherValue}>{weather.windSpeed} km/h</span>
+            <span style={styles.weatherLabel}>Wind Speed</span>
+          </div>
+          
+          <div style={styles.weatherItem}>
+            <WiSunrise style={styles.weatherIcon} />
+            <span style={styles.weatherValue}>{weather.condition}</span>
+            <span style={styles.weatherLabel}>Condition</span>
+          </div>
+        </div>
+      </div>
 
-      {/* Stats Grid with Real Data */}
+      {/* Stats Grid */}
       <div style={styles.statsGrid}>
-        <div style={styles.statCard} onClick={() => speakText(`${t('totalWater')} ${stats.totalWater} liters`)}>
-          <h3>{t('totalWater')}</h3>
-          <p style={styles.statNumber}>{stats.totalWater.toLocaleString()} L</p>
-          <p style={styles.statSub}>??? {stats.pumpMinutes} minutes</p>
+        <div style={styles.statCard}>
+          <FaTint color="#4CAF50" size={28} />
+          <div style={styles.statContent}>
+            <span style={styles.statValue}>{stats.totalWater.toLocaleString()} L</span>
+            <span style={styles.statLabel}>
+              {language === 'telugu' ? 'మొత్తం నీరు' : 'Total Water'}
+            </span>
+          </div>
         </div>
-        <div style={styles.statCard} onClick={() => speakText(`${t('waterSaved')} ${stats.waterSaved} liters`)}>
-          <h3>{t('waterSaved')}</h3>
-          <p style={styles.statNumber}>{stats.waterSaved.toLocaleString()} L</p>
-          <p style={styles.statSub}>???? ???{Math.round(stats.waterSaved * 0.05)} saved</p>
+
+        <div style={styles.statCard}>
+          <FaLeaf color="#4CAF50" size={28} />
+          <div style={styles.statContent}>
+            <span style={styles.statValue}>{stats.waterSaved.toLocaleString()} L</span>
+            <span style={styles.statLabel}>
+              {language === 'telugu' ? 'నీరు ఆదా' : 'Water Saved'}
+            </span>
+          </div>
         </div>
-        <div style={styles.statCard} onClick={() => speakText(`${t('activeCrops')} ${stats.activeCrops}`)}>
-          <h3>{t('activeCrops')}</h3>
-          <p style={styles.statNumber}>{stats.activeCrops}</p>
+
+        <div style={styles.statCard}>
+          <FaSeedling color="#4CAF50" size={28} />
+          <div style={styles.statContent}>
+            <span style={styles.statValue}>{stats.activeCrops}</span>
+            <span style={styles.statLabel}>
+              {language === 'telugu' ? 'చురుకైన పంటలు' : 'Active Crops'}
+            </span>
+          </div>
         </div>
-        <div style={styles.statCard} onClick={() => speakText(`${t('nextIrrigation')} ${stats.nextIrrigation ? stats.nextIrrigation.toLocaleDateString() : 'Tomorrow'}`)}>
-          <h3>{t('nextIrrigation')}</h3>
-          <p style={styles.statNumber}>
-            {stats.nextIrrigation ? stats.nextIrrigation.toLocaleDateString() : 'Tomorrow'}
-          </p>
-        </div>
-        <div style={styles.statCard} onClick={() => speakText(`${t('pumpTime')} ${stats.pumpMinutes} minutes`)}>
-          <h3>{t('pumpTime')}</h3>
-          <p style={styles.statNumber}>{stats.pumpMinutes} min</p>
-        </div>
-        <div style={styles.statCard} onClick={() => speakText(`${t('electricityCost')} ${stats.electricityCost} rupees`)}>
-          <h3>{t('electricityCost')}</h3>
-          <p style={styles.statNumber}>???{stats.electricityCost}</p>
+
+        <div style={styles.statCard}>
+          <FaCalendarAlt color="#4CAF50" size={28} />
+          <div style={styles.statContent}>
+            <span style={styles.statValue}>
+              {stats.nextIrrigation 
+                ? stats.nextIrrigation.toLocaleDateString() 
+                : (language === 'telugu' ? 'లేదు' : 'None')}
+            </span>
+            <span style={styles.statLabel}>
+              {language === 'telugu' ? 'తదుపరి తడి' : 'Next Irrigation'}
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Charts */}
       <div style={styles.chartsGrid}>
         <div style={styles.chartCard}>
-          <h3>Weekly Water Usage</h3>
-          <Line data={getWaterUsageData()} options={{ responsive: true }} />
+          <h3 style={styles.chartTitle}>
+            📊 {language === 'telugu' ? 'వారం నీటి వినియోగం' : 'Weekly Water Usage'}
+          </h3>
+          <Line data={waterUsageData} options={{
+            responsive: true,
+            plugins: { legend: { display: false } }
+          }} />
         </div>
         
         <div style={styles.chartCard}>
-          <h3>Crop Distribution</h3>
-          <Doughnut data={getCropDistribution()} options={{ responsive: true }} />
-        </div>
-      </div>
-
-      {/* Water Requirement Chart */}
-      <div style={styles.chartCard}>
-        <h3>Crop Water Requirements</h3>
-        <div style={styles.waterReqGrid}>
-          {CROPS.map(crop => (
-            <div key={crop.name} style={styles.waterReqItem} onClick={() => speakText(`${crop.name} needs ${crop.waterNeed} liters per square meter per day`)}>
-              <span>{crop.icon} {crop.name}</span>
-              <div style={styles.progressBar}>
-                <div style={{
-                  width: `${(crop.waterNeed / 10) * 100}%`,
-                  height: '100%',
-                  backgroundColor: '#4CAF50',
-                  borderRadius: '5px'
-                }} />
-              </div>
-              <span>{crop.waterNeed} L/m??/day</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Government Schemes */}
-      <div style={styles.schemesCard}>
-        <h3>Government Schemes (Telangana)</h3>
-        <div style={styles.schemesGrid}>
-          {TELANGANA_SCHEMES.map((scheme, i) => (
-            <div key={i} style={styles.scheme}>
-              <h4>{scheme.name}</h4>
-              <p>{scheme.description}</p>
-              <p><strong>{scheme.amount}</strong></p>
-              <button 
-                style={styles.schemeButton}
-                onClick={() => checkEligibility(scheme.name)}
-              >
-                {t('checkEligibility')}
-              </button>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Emergency Contacts */}
-      <div style={styles.emergencyCard}>
-        <h3>???? Emergency Contacts</h3>
-        <div style={styles.emergencyGrid}>
-          {EMERGENCY_CONTACTS.map((contact, i) => (
-            <div key={i} style={styles.emergencyContact}>
-              <span>{contact.name}</span>
-              <a 
-                href={`tel:${contact.number}`} 
-                style={styles.emergencyPhone}
-                onClick={(e) => {
-                  e.preventDefault();
-                  speakText(`Calling ${contact.name} at ${contact.number}`);
-                  window.location.href = `tel:${contact.number}`;
-                }}
-              >
-                {contact.number}
-              </a>
-            </div>
-          ))}
+          <h3 style={styles.chartTitle}>
+            🥧 {language === 'telugu' ? 'పంటల పంపిణీ' : 'Crop Distribution'}
+          </h3>
+          <div style={{ height: '250px', display: 'flex', justifyContent: 'center' }}>
+            <Doughnut 
+              data={getCropDistributionData()} 
+              options={{
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: { 
+                    position: 'bottom',
+                    labels: { font: { size: 14 } }
+                  },
+                  tooltip: { enabled: true }
+                }
+              }} 
+            />
+          </div>
         </div>
       </div>
 
       {/* Quick Actions */}
-      <div style={styles.quickActions}>
+      <div style={styles.actions}>
         <Link to="/planner">
-          <button style={styles.actionButton}>{t('newPlan')}</button>
+          <button style={styles.primaryButton}>
+            ➕ {language === 'telugu' ? 'కొత్త ప్లాన్' : 'New Plan'}
+          </button>
         </Link>
-        <button 
-          style={styles.actionButton}
-          onClick={handleSummary}
-        >
-          ???? {t('summary')}
-        </button>
+        <Link to="/schedule">
+          <button style={styles.secondaryButton}>
+            📅 {language === 'telugu' ? 'షెడ్యూల్' : 'Schedule'}
+          </button>
+        </Link>
+        <Link to="/analytics">
+          <button style={styles.secondaryButton}>
+            📊 {language === 'telugu' ? 'విశ్లేషణ' : 'Analytics'}
+          </button>
+        </Link>
+      </div>
+
+      {/* Tip of the Day */}
+      <div style={styles.tipCard}>
+        <span style={styles.tipIcon}>💡</span>
+        <span style={styles.tipText}>
+          {language === 'telugu' 
+            ? 'చిట్కా: ఉదయం 6-8 గంటల మధ్య నీరు పెట్టండి. ఇది 30% నీటిని ఆదా చేస్తుంది.'
+            : 'Tip: Water between 6-8 AM to save 30% water.'}
+        </span>
       </div>
     </div>
   );
@@ -444,276 +327,184 @@ const Dashboard = () => {
 const styles = {
   container: {
     padding: '20px',
-    maxWidth: '1400px',
-    margin: '0 auto',
-    fontFamily: 'Arial, sans-serif'
+    maxWidth: '1200px',
+    margin: '0 auto'
   },
   header: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: '20px',
+    marginBottom: '25px',
     flexWrap: 'wrap',
     gap: '15px'
   },
-  headerControls: {
-    display: 'flex',
-    gap: '10px'
+  title: {
+    color: '#2E7D32',
+    fontSize: '28px',
+    margin: 0
   },
-  langButton: {
-    padding: '8px 16px',
-    backgroundColor: '#2196F3',
-    color: 'white',
-    border: 'none',
-    borderRadius: '5px',
-    cursor: 'pointer'
-  },
-  voiceButton: {
-    padding: '8px 16px',
-    color: 'white',
-    border: 'none',
-    borderRadius: '5px',
-    cursor: 'pointer'
-  },
-  emergencyBanner: {
-    backgroundColor: '#f44336',
-    color: 'white',
-    padding: '15px',
-    borderRadius: '5px',
-    marginBottom: '20px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-    animation: 'pulse 2s infinite'
-  },
-  emergencyIcon: {
-    fontSize: '24px'
-  },
-  emergencyText: {
-    flex: 1,
-    fontWeight: 'bold'
-  },
-  emergencyButton: {
-    padding: '5px 10px',
-    backgroundColor: 'white',
-    color: '#f44336',
-    border: 'none',
-    borderRadius: '5px',
-    cursor: 'pointer'
-  },
-  alert: {
-    padding: '15px',
-    marginBottom: '10px',
-    borderRadius: '5px',
-    animation: 'slideIn 0.3s',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center'
-  },
-  speakAlertButton: {
-    padding: '5px 10px',
-    backgroundColor: 'transparent',
-    border: 'none',
+  date: {
+    color: '#666',
     fontSize: '16px',
-    cursor: 'pointer'
+    backgroundColor: '#f5f5f5',
+    padding: '8px 15px',
+    borderRadius: '20px'
   },
   weatherWidget: {
     backgroundColor: 'white',
     padding: '20px',
-    borderRadius: '10px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-    marginBottom: '20px'
+    borderRadius: '15px',
+    marginBottom: '25px',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
   },
   weatherHeader: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: '15px',
-    fontSize: '1.2rem',
-    fontWeight: 'bold'
+    marginBottom: '20px',
+    paddingBottom: '10px',
+    borderBottom: '1px solid #eee'
   },
-  refreshButton: {
-    padding: '5px 10px',
-    backgroundColor: '#f0f0f0',
-    border: 'none',
-    borderRadius: '5px',
-    cursor: 'pointer'
+  weatherTitle: {
+    fontSize: '18px',
+    fontWeight: '600',
+    color: '#333'
+  },
+  weatherLocation: {
+    fontSize: '14px',
+    color: '#666',
+    backgroundColor: '#f5f5f5',
+    padding: '4px 12px',
+    borderRadius: '15px'
   },
   weatherGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(4, 1fr)',
-    gap: '10px',
-    marginBottom: '15px'
+    gridTemplateColumns: 'repeat(5, 1fr)',
+    gap: '15px'
   },
   weatherItem: {
     textAlign: 'center',
-    padding: '10px',
-    backgroundColor: '#f5f5f5',
-    borderRadius: '5px',
-    cursor: 'pointer',
-    transition: 'background-color 0.3s',
-    ':hover': {
-      backgroundColor: '#e0e0e0'
-    }
+    padding: '15px',
+    backgroundColor: '#f8f9fa',
+    borderRadius: '10px',
+    transition: 'transform 0.2s'
   },
-  forecast: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(5, 1fr)',
-    gap: '10px',
-    marginTop: '15px'
+  weatherIcon: {
+    fontSize: '24px',
+    color: '#4CAF50',
+    marginBottom: '8px',
+    display: 'block'
   },
-  forecastDay: {
-    textAlign: 'center',
-    padding: '10px',
-    backgroundColor: '#e8f5e9',
-    borderRadius: '5px',
-    cursor: 'pointer'
-  },
-  rainAlert: {
-    marginTop: '15px',
-    padding: '10px',
-    backgroundColor: '#e3f2fd',
-    borderRadius: '5px',
-    textAlign: 'center',
-    color: '#1976d2',
+  weatherValue: {
+    display: 'block',
+    fontSize: '20px',
     fontWeight: 'bold',
-    cursor: 'pointer'
+    color: '#333',
+    marginBottom: '4px'
+  },
+  weatherLabel: {
+    display: 'block',
+    fontSize: '12px',
+    color: '#666'
   },
   statsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-    gap: '15px',
+    gridTemplateColumns: 'repeat(4, 1fr)',
+    gap: '20px',
     marginBottom: '30px'
   },
   statCard: {
     backgroundColor: 'white',
     padding: '20px',
-    borderRadius: '10px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-    textAlign: 'center',
-    cursor: 'pointer',
-    transition: 'transform 0.3s',
-    ':hover': {
-      transform: 'scale(1.02)'
-    }
+    borderRadius: '12px',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '15px',
+    transition: 'transform 0.2s'
   },
-  statNumber: {
-    fontSize: '2rem',
+  statContent: {
+    flex: 1
+  },
+  statValue: {
+    display: 'block',
+    fontSize: '22px',
     fontWeight: 'bold',
-    color: '#4CAF50',
-    margin: '10px 0 0 0'
+    color: '#2E7D32',
+    marginBottom: '4px'
   },
-  statSub: {
-    fontSize: '0.9rem',
-    color: '#666',
-    marginTop: '5px'
+  statLabel: {
+    fontSize: '13px',
+    color: '#666'
   },
   chartsGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
+    gridTemplateColumns: '1fr 1fr',
     gap: '20px',
     marginBottom: '30px'
   },
   chartCard: {
     backgroundColor: 'white',
     padding: '20px',
-    borderRadius: '10px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-    marginBottom: '20px'
+    borderRadius: '12px',
+    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
   },
-  waterReqGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-    gap: '15px',
-    marginTop: '20px'
+  chartTitle: {
+    color: '#333',
+    marginBottom: '15px',
+    fontSize: '16px'
   },
-  waterReqItem: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-    cursor: 'pointer',
-    padding: '5px',
-    borderRadius: '5px',
-    ':hover': {
-      backgroundColor: '#f5f5f5'
-    }
-  },
-  progressBar: {
-    flex: 1,
-    height: '10px',
-    backgroundColor: '#f0f0f0',
-    borderRadius: '5px',
-    overflow: 'hidden'
-  },
-  schemesCard: {
-    backgroundColor: 'white',
-    padding: '20px',
-    borderRadius: '10px',
-    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-    marginBottom: '30px'
-  },
-  schemesGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-    gap: '15px',
-    marginTop: '20px'
-  },
-  scheme: {
-    backgroundColor: '#f5f5f5',
-    padding: '15px',
-    borderRadius: '5px',
-    textAlign: 'center'
-  },
-  schemeButton: {
-    marginTop: '10px',
-    padding: '5px 10px',
-    backgroundColor: '#4CAF50',
-    color: 'white',
-    border: 'none',
-    borderRadius: '5px',
-    cursor: 'pointer'
-  },
-  emergencyCard: {
-    backgroundColor: '#ffebee',
-    padding: '20px',
-    borderRadius: '10px',
-    marginBottom: '30px'
-  },
-  emergencyGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-    gap: '15px',
-    marginTop: '20px'
-  },
-  emergencyContact: {
-    backgroundColor: 'white',
-    padding: '15px',
-    borderRadius: '5px',
-    textAlign: 'center'
-  },
-  emergencyPhone: {
-    display: 'block',
-    marginTop: '5px',
-    color: '#f44336',
-    textDecoration: 'none',
-    fontWeight: 'bold',
-    cursor: 'pointer'
-  },
-  quickActions: {
+  actions: {
     display: 'flex',
     gap: '15px',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    marginBottom: '20px',
+    flexWrap: 'wrap'
   },
-  actionButton: {
+  primaryButton: {
     padding: '12px 30px',
     backgroundColor: '#4CAF50',
     color: 'white',
     border: 'none',
-    borderRadius: '5px',
-    fontSize: '1rem',
-    cursor: 'pointer'
+    borderRadius: '25px',
+    fontSize: '16px',
+    fontWeight: '600',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    transition: 'all 0.3s'
+  },
+  secondaryButton: {
+    padding: '12px 30px',
+    backgroundColor: 'white',
+    color: '#4CAF50',
+    border: '2px solid #4CAF50',
+    borderRadius: '25px',
+    fontSize: '16px',
+    fontWeight: '600',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    transition: 'all 0.3s'
+  },
+  tipCard: {
+    backgroundColor: '#e8f5e9',
+    padding: '15px 20px',
+    borderRadius: '10px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    border: '1px solid #4CAF50'
+  },
+  tipIcon: {
+    fontSize: '20px'
+  },
+  tipText: {
+    color: '#2E7D32',
+    fontSize: '14px'
   }
 };
 
 export default Dashboard;
-

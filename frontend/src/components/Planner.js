@@ -1,89 +1,47 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import toast from 'react-hot-toast';
 
 const Planner = () => {
   const { language } = useAuth();
-  const [crops, setCrops] = useState([]);
-  const [soils, setSoils] = useState([]);
+  const [crops, setCrops] = useState([
+    { name: 'Rice', icon: '🌾', waterNeed: 8 },
+    { name: 'Wheat', icon: '🌾', waterNeed: 5 },
+    { name: 'Corn', icon: '🌽', waterNeed: 6 },
+    { name: 'Tomato', icon: '🍅', waterNeed: 4 },
+    { name: 'Potato', icon: '🥔', waterNeed: 4.5 },
+    { name: 'Cotton', icon: '🌿', waterNeed: 5.5 },
+    { name: 'Sugarcane', icon: '🎋', waterNeed: 9 },
+    { name: 'Vegetables', icon: '🥬', waterNeed: 3.5 }
+  ]);
+
+  const [soils, setSoils] = useState([
+    { name: 'Sandy', factor: 1.3 },
+    { name: 'Clay', factor: 0.7 },
+    { name: 'Loamy', factor: 1.0 },
+    { name: 'Silty', factor: 0.9 },
+    { name: 'Peaty', factor: 0.8 },
+    { name: 'Chalky', factor: 1.2 }
+  ]);
+
   const [selectedCrop, setSelectedCrop] = useState('');
   const [selectedSoil, setSelectedSoil] = useState('');
   const [area, setArea] = useState(100);
   const [season, setSeason] = useState('spring');
-  const [pumpFlowRate, setPumpFlowRate] = useState(1000); // Liters per hour (default: 1000 L/h = 16.67 L/min)
   const [schedule, setSchedule] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [savedPlans, setSavedPlans] = useState([]);
-
-  useEffect(() => {
-    loadCrops();
-    loadSoils();
-    loadSavedPlans();
-  }, []);
-
-  const loadCrops = () => {
-    // Mock crop data
-    setCrops([
-      { name: 'Rice', telugu: '?????????', icon: '????', waterNeed: 8 },
-      { name: 'Wheat', telugu: '???????????????', icon: '????', waterNeed: 5 },
-      { name: 'Corn', telugu: '??????????????????????????????', icon: '????', waterNeed: 6 },
-      { name: 'Tomato', telugu: '???????????????', icon: '????', waterNeed: 4 },
-      { name: 'Potato', telugu: '??????????????????????????????', icon: '????', waterNeed: 4.5 },
-      { name: 'Cotton', telugu: '???????????????', icon: '????', waterNeed: 5.5 },
-      { name: 'Sugarcane', telugu: '???????????????', icon: '????', waterNeed: 9 },
-      { name: 'Vegetables', telugu: '????????????????????????', icon: '????', waterNeed: 3.5 }
-    ]);
-  };
-
-  const loadSoils = () => {
-    // Mock soil data
-    setSoils([
-      { name: 'Sandy', telugu: '???????????? ?????????', factor: 1.3, retention: 30 },
-      { name: 'Clay', telugu: '???????????????????????? ?????????', factor: 0.7, retention: 80 },
-      { name: 'Loamy', telugu: '???????????? ?????????', factor: 1.0, retention: 60 },
-      { name: 'Silty', telugu: '?????????????????? ?????????', factor: 0.9, retention: 70 },
-      { name: 'Peaty', telugu: '???????????? ?????????', factor: 0.8, retention: 75 },
-      { name: 'Chalky', telugu: '???????????? ?????????', factor: 1.2, retention: 45 }
-    ]);
-  };
-
-  const loadSavedPlans = () => {
-    const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
-    setSavedPlans(plans);
-  };
-
-  // Calculate pump running time based on water volume and flow rate
-  const calculatePumpTime = (totalWaterLiters, flowRateLitersPerHour) => {
-    const hours = totalWaterLiters / flowRateLitersPerHour;
-    const minutes = hours * 60;
-    const seconds = minutes * 60;
-    
-    return {
-      hours: Math.floor(hours),
-      minutes: Math.floor(minutes % 60),
-      seconds: Math.floor(seconds % 60),
-      totalMinutes: Math.round(minutes),
-      totalHours: Math.round(hours * 10) / 10,
-      display: minutes >= 60 
-        ? `${Math.floor(hours)} hr ${Math.floor(minutes % 60)} min`
-        : `${Math.floor(minutes)} min`
-    };
-  };
 
   const calculateSchedule = () => {
     if (!selectedCrop || !selectedSoil) {
-      alert(language === 'telugu' 
-        ? '?????????????????? ????????? ??????????????? ????????? ????????????????????? ???????????????????????????' 
-        : 'Please select crop and soil type');
+      toast.error(language === 'telugu' ? 'పంట మరియు నేల ఎంచుకోండి' : 'Please select crop and soil');
       return;
     }
 
     setLoading(true);
 
-    // Find crop and soil data
     const crop = crops.find(c => c.name === selectedCrop);
     const soil = soils.find(s => s.name === selectedSoil);
     
-    // Season factors
     const seasonFactors = {
       summer: 1.3,
       winter: 0.7,
@@ -91,63 +49,25 @@ const Planner = () => {
       spring: 1.0
     };
 
-    // Calculate water requirement (L/m??/day)
-    const baseWater = crop.waterNeed;
-    const soilFactor = soil.factor;
-    const seasonFactor = seasonFactors[season];
-    
-    const waterPerSqm = baseWater * soilFactor * seasonFactor;
-    const totalWater = waterPerSqm * area; // Total liters needed
-    
-    // Calculate frequency (days between irrigation)
-    const frequency = Math.round(7 / (2 * soilFactor * seasonFactor));
-    
-    // Calculate pump running time
-    const pumpTime = calculatePumpTime(totalWater, pumpFlowRate);
-    
-    // Calculate electricity cost (assume 5 HP pump = 3.73 kW, ???5 per unit)
-    const electricityUnits = (pumpTime.totalHours * 3.73);
-    const electricityCost = Math.round(electricityUnits * 5);
-    
-    // Generate tips
-    const tips = [
-      language === 'telugu' 
-        ? `???????????? 6-8 ???????????? ???????????? ???????????? ????????????????????????` 
-        : `Water between 6-8 AM for best results`,
-      
-      language === 'telugu'
-        ? `?????? ???????????? ${pumpTime.display} ???????????????????????? ??????????????????`
-        : `Run your pump for ${pumpTime.display}`,
-      
-      soil.name === 'Sandy' 
-        ? (language === 'telugu' ? '???????????? ????????? ?????????????????? ?????????????????????????????????, ?????????????????? ???????????? ????????????????????????' : 'Sandy soil drains quickly, water more frequently')
-        : soil.name === 'Clay'
-        ? (language === 'telugu' ? '???????????????????????? ????????? ?????????????????? ?????????????????????????????? ??????????????????????????????????????????' : 'Clay soil retains water well')
-        : (language === 'telugu' ? '????????? ??????????????? ??????????????? ??????????????????????????? ??????????????? ??????????????????' : 'Monitor soil moisture regularly'),
-      
-      season === 'summer' 
-        ? (language === 'telugu' ? '????????????????????? ?????????????????? ???????????? ???????????????' : 'Increase watering in summer')
-        : season === 'winter'
-        ? (language === 'telugu' ? '??????????????????????????? ?????????????????? ???????????? ????????????????????????' : 'Reduce watering in winter')
-        : season === 'monsoon'
-        ? (language === 'telugu' ? '????????????????????????????????? ???????????? ?????????????????????????????? ??????????????? ????????????' : 'Skip irrigation during monsoon')
-        : (language === 'telugu' ? '?????????????????? ???????????? ????????? ??????????????????????????????' : 'Regular watering schedule')
-    ];
+    const waterPerSqm = crop.waterNeed * soil.factor * seasonFactors[season];
+    const totalWater = waterPerSqm * area;
+    const frequency = Math.round(7 / (2 * soil.factor * seasonFactors[season]));
+    const minutes = Math.round(totalWater / 16.67);
+    const nextDate = new Date();
+    nextDate.setDate(nextDate.getDate() + frequency);
 
     setSchedule({
       crop: selectedCrop,
+      cropIcon: crop.icon,
       soil: selectedSoil,
       area,
       season,
       waterPerSqm: Math.round(waterPerSqm * 10) / 10,
       totalWater: Math.round(totalWater),
       frequency,
-      nextIrrigation: new Date(Date.now() + frequency * 24 * 60 * 60 * 1000),
-      pumpTime,
-      electricityCost,
-      electricityUnits: Math.round(electricityUnits * 100) / 100,
-      flowRate: pumpFlowRate,
-      tips
+      minutes,
+      nextIrrigation: nextDate,
+      electricityCost: Math.round(minutes / 60 * 3.73 * 5)
     });
 
     setLoading(false);
@@ -156,130 +76,118 @@ const Planner = () => {
   const savePlan = () => {
     if (!schedule) return;
 
+    // Get existing plans
+    const plans = JSON.parse(localStorage.getItem('irrigationPlans') || '[]');
+    
+    // Create new plan with all details
     const newPlan = {
       id: Date.now(),
       date: new Date().toISOString(),
       ...schedule,
       completed: false
     };
-
-    const plans = [newPlan, ...savedPlans].slice(0, 50);
-    localStorage.setItem('irrigationPlans', JSON.stringify(plans));
-    setSavedPlans(plans);
     
-    alert(language === 'telugu' 
-      ? '?????????????????? ???????????? ???????????????????????????!' 
-      : 'Plan saved successfully!');
-  };
-
-  const t = {
-    planner: language === 'telugu' ? '???????????? ????????? ?????????????????????' : 'Irrigation Planner',
-    selectCrop: language === 'telugu' ? '??????????????? ???????????????????????????' : 'Select Crop',
-    selectSoil: language === 'telugu' ? '????????? ????????????????????? ???????????????????????????' : 'Select Soil Type',
-    area: language === 'telugu' ? '?????????????????????????????? (??????????????? ?????????????????????)' : 'Area (square meters)',
-    season: language === 'telugu' ? '???????????????' : 'Season',
-    pumpFlowRate: language === 'telugu' ? '???????????? ????????????????????? (?????????????????????/?????????)' : 'Pump Flow Rate (liters/hour)',
-    summer: language === 'telugu' ? '???????????????' : 'Summer',
-    winter: language === 'telugu' ? '?????????????????????' : 'Winter',
-    monsoon: language === 'telugu' ? '???????????????????????????' : 'Monsoon',
-    spring: language === 'telugu' ? '????????????' : 'Spring',
-    calculate: language === 'telugu' ? '???????????????????????????' : 'Calculate Schedule',
-    calculating: language === 'telugu' ? '???????????????????????????????????????...' : 'Calculating...',
-    yourPlan: language === 'telugu' ? '?????? ???????????? ????????? ??????????????????' : 'Your Irrigation Plan',
-    waterPerSqm: language === 'telugu' ? '??????????????? ????????????????????? ????????????' : 'Water per m??',
-    totalWater: language === 'telugu' ? '?????????????????? ???????????? ???????????????' : 'Total Water Needed',
-    pumpRunningTime: language === 'telugu' ? '???????????? ??????????????????????????? ????????????' : 'Pump Running Time',
-    inMinutes: language === 'telugu' ? '??????????????????????????????' : 'In minutes',
-    inHours: language === 'telugu' ? '?????????????????????' : 'In hours',
-    frequency: language === 'telugu' ? '?????????????????????' : 'Frequency',
-    nextIrrigation: language === 'telugu' ? '?????????????????? ???????????? ?????????' : 'Next Irrigation',
-    electricityCost: language === 'telugu' ? '???????????????????????? ???????????????' : 'Electricity Cost',
-    electricityUnits: language === 'telugu' ? '????????????????????????' : 'Units',
-    tips: language === 'telugu' ? '????????????????????????' : 'Tips',
-    savePlan: language === 'telugu' ? '?????????????????? ???????????? ????????????' : 'Save Plan',
-    recentPlans: language === 'telugu' ? '?????????????????? ????????????????????????' : 'Recent Plans',
-    flowRateHelp: language === 'telugu' 
-      ? '?????? ???????????? ?????? ??????????????? ??????????????? ?????????????????? ???????????? ???????????????????????????? (?????????????????????: 1000 L/h)' 
-      : 'How many liters does your pump deliver per hour? (Typical: 1000 L/h)'
+    // Add to plans array
+    plans.push(newPlan);
+    
+    // Save to localStorage (database)
+    localStorage.setItem('irrigationPlans', JSON.stringify(plans));
+    
+    // Show success message
+    toast.success(language === 'telugu' ? 'ప్లాన్ సేవ్ చేయబడింది!' : 'Plan saved successfully!');
+    
+    // Optional: Clear form or keep results
+    console.log('Saved plan:', newPlan);
   };
 
   return (
     <div style={styles.container}>
-      <h1 style={styles.title}>{t.planner}</h1>
+      <h1 style={styles.title}>
+        {language === 'telugu' ? 'నీటి తడి ప్లానర్' : 'Irrigation Planner'}
+      </h1>
       
       <div style={styles.grid}>
-        {/* Input Form */}
+        {/* LEFT COLUMN - Input Form */}
         <div style={styles.formCard}>
-          <h2 style={styles.sectionTitle}>???? {language === 'telugu' ? '?????????????????????' : 'Details'}</h2>
+          <h2 style={styles.sectionTitle}>
+            {language === 'telugu' ? 'వివరాలు' : 'Farm Details'}
+          </h2>
           
           <div style={styles.formGroup}>
-            <label style={styles.label}>{t.selectCrop}</label>
+            <label style={styles.label}>
+              {language === 'telugu' ? 'పంట' : 'Crop'}
+            </label>
             <select 
               value={selectedCrop} 
               onChange={(e) => setSelectedCrop(e.target.value)}
               style={styles.select}
             >
-              <option value="">-- {language === 'telugu' ? '???????????????????????????' : 'Select'} --</option>
+              <option value="">
+                -- {language === 'telugu' ? 'ఎంచుకోండి' : 'Select'} --
+              </option>
               {crops.map(crop => (
                 <option key={crop.name} value={crop.name}>
-                  {crop.icon} {language === 'telugu' ? crop.telugu : crop.name}
+                  {crop.icon} {crop.name}
                 </option>
               ))}
             </select>
           </div>
 
           <div style={styles.formGroup}>
-            <label style={styles.label}>{t.selectSoil}</label>
+            <label style={styles.label}>
+              {language === 'telugu' ? 'నేల' : 'Soil Type'}
+            </label>
             <select 
               value={selectedSoil} 
               onChange={(e) => setSelectedSoil(e.target.value)}
               style={styles.select}
             >
-              <option value="">-- {language === 'telugu' ? '???????????????????????????' : 'Select'} --</option>
+              <option value="">
+                -- {language === 'telugu' ? 'ఎంచుకోండి' : 'Select'} --
+              </option>
               {soils.map(soil => (
                 <option key={soil.name} value={soil.name}>
-                  {language === 'telugu' ? soil.telugu : soil.name}
+                  {soil.name}
                 </option>
               ))}
             </select>
           </div>
 
           <div style={styles.formGroup}>
-            <label style={styles.label}>{t.area}</label>
+            <label style={styles.label}>
+              {language === 'telugu' ? 'విస్తీర్ణం (చ.మీ)' : 'Area (m²)'}
+            </label>
             <input
               type="number"
               value={area}
-              onChange={(e) => setArea(Math.max(1, parseInt(e.target.value) || 1))}
+              onChange={(e) => setArea(Number(e.target.value))}
               style={styles.input}
               min="1"
             />
           </div>
 
           <div style={styles.formGroup}>
-            <label style={styles.label}>{t.season}</label>
+            <label style={styles.label}>
+              {language === 'telugu' ? 'సీజన్' : 'Season'}
+            </label>
             <select 
               value={season} 
               onChange={(e) => setSeason(e.target.value)}
               style={styles.select}
             >
-              <option value="spring">{t.spring}</option>
-              <option value="summer">{t.summer}</option>
-              <option value="monsoon">{t.monsoon}</option>
-              <option value="winter">{t.winter}</option>
+              <option value="spring">
+                {language === 'telugu' ? 'వసంత' : 'Spring'}
+              </option>
+              <option value="summer">
+                {language === 'telugu' ? 'వేసవి' : 'Summer'}
+              </option>
+              <option value="monsoon">
+                {language === 'telugu' ? 'వర్షాకాలం' : 'Monsoon'}
+              </option>
+              <option value="winter">
+                {language === 'telugu' ? 'చలికాలం' : 'Winter'}
+              </option>
             </select>
-          </div>
-
-          <div style={styles.formGroup}>
-            <label style={styles.label}>{t.pumpFlowRate}</label>
-            <input
-              type="number"
-              value={pumpFlowRate}
-              onChange={(e) => setPumpFlowRate(Math.max(100, parseInt(e.target.value) || 100))}
-              style={styles.input}
-              min="100"
-              step="50"
-            />
-            <small style={styles.helpText}>{t.flowRateHelp}</small>
           </div>
 
           <button 
@@ -287,145 +195,101 @@ const Planner = () => {
             disabled={loading}
             style={styles.calculateButton}
           >
-            {loading ? t.calculating : t.calculate}
+            {loading 
+              ? (language === 'telugu' ? 'లెక్కిస్తోంది...' : 'Calculating...')
+              : (language === 'telugu' ? 'లెక్కించు' : 'Calculate')
+            }
           </button>
         </div>
 
-        {/* Results Section */}
+        {/* RIGHT COLUMN - Results with Save Button */}
         <div style={styles.resultCard}>
           {schedule ? (
             <>
-              <h2 style={styles.sectionTitle}>{t.yourPlan}</h2>
+              <h2 style={styles.sectionTitle}>
+                {language === 'telugu' ? 'మీ ప్లాన్' : 'Your Plan'}
+                <span style={styles.cropIcon}>{schedule.cropIcon}</span>
+              </h2>
               
-              {/* Water Summary */}
-              <div style={styles.waterSummary}>
-                <div style={styles.waterBox}>
-                  <span style={styles.waterValue}>{schedule.waterPerSqm} L</span>
-                  <span style={styles.waterLabel}>{t.waterPerSqm}</span>
+              {/* Water Results */}
+              <div style={styles.resultGrid}>
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'నీరు' : 'Water'}
+                  </span>
+                  <span style={styles.resultValue}>{schedule.waterPerSqm} L/m²</span>
                 </div>
-                <div style={styles.waterBox}>
-                  <span style={styles.waterValue}>{schedule.totalWater.toLocaleString()} L</span>
-                  <span style={styles.waterLabel}>{t.totalWater}</span>
-                </div>
-              </div>
-
-              {/* Pump Time Display - HIGHLIGHTED */}
-              <div style={styles.pumpTimeCard}>
-                <h3 style={styles.pumpTimeTitle}>
-                  ?????? {language === 'telugu' ? '???????????? ????????????' : 'PUMP RUNNING TIME'}
-                </h3>
                 
-                <div style={styles.pumpTimeGrid}>
-                  <div style={styles.pumpTimeBox}>
-                    <span style={styles.pumpTimeValue}>{schedule.pumpTime.totalMinutes}</span>
-                    <span style={styles.pumpTimeLabel}>{t.inMinutes}</span>
-                  </div>
-                  <div style={styles.pumpTimeBox}>
-                    <span style={styles.pumpTimeValue}>{schedule.pumpTime.totalHours}</span>
-                    <span style={styles.pumpTimeLabel}>{t.inHours}</span>
-                  </div>
-                </div>
-
-                <div style={styles.pumpTimeDetail}>
-                  <span style={styles.pumpTimeDisplay}>
-                    ??? {schedule.pumpTime.display}
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'మొత్తం' : 'Total'}
                   </span>
-                  <span style={styles.pumpTimeNote}>
+                  <span style={styles.resultValue}>{schedule.totalWater} L</span>
+                </div>
+                
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'పంపు సమయం' : 'Pump Time'}
+                  </span>
+                  <span style={styles.resultValue}>{schedule.minutes} min</span>
+                </div>
+                
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'తరచుదనం' : 'Frequency'}
+                  </span>
+                  <span style={styles.resultValue}>
                     {language === 'telugu' 
-                      ? `(???????????? ?????????????????????: ${schedule.flowRate} L/?????????)` 
-                      : `(at ${schedule.flowRate} L/hour)`}
+                      ? `ప్రతి ${schedule.frequency} రోజులు` 
+                      : `Every ${schedule.frequency} days`
+                    }
                   </span>
                 </div>
-
-                {/* Progress Bar for Pump Time */}
-                <div style={styles.progressBar}>
-                  <div 
-                    style={{
-                      ...styles.progressFill,
-                      width: `${Math.min(100, (schedule.pumpTime.totalMinutes / 120) * 100)}%`
-                    }}
-                  />
-                </div>
-                <small style={styles.progressNote}>
-                  {language === 'telugu' 
-                    ? '2 ?????????????????? ??????????????? ???????????? ?????????????????????' 
-                    : 'Avoid running pump for more than 2 hours continuously'}
-                </small>
-              </div>
-
-              {/* Additional Info */}
-              <div style={styles.infoGrid}>
-                <div style={styles.infoBox}>
-                  <span style={styles.infoLabel}>{t.frequency}</span>
-                  <span style={styles.infoValue}>
-                    {language === 'telugu' 
-                      ? `??????????????? ${schedule.frequency} ??????????????????` 
-                      : `Every ${schedule.frequency} days`}
+                
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'తదుపరి తడి' : 'Next Date'}
                   </span>
-                </div>
-                <div style={styles.infoBox}>
-                  <span style={styles.infoLabel}>{t.nextIrrigation}</span>
-                  <span style={styles.infoValue}>
+                  <span style={styles.resultValue}>
                     {schedule.nextIrrigation.toLocaleDateString()}
                   </span>
                 </div>
-                <div style={styles.infoBox}>
-                  <span style={styles.infoLabel}>{t.electricityCost}</span>
-                  <span style={styles.infoValue}>
-                    ???{schedule.electricityCost} ({schedule.electricityUnits} {t.electricityUnits})
+                
+                <div style={styles.resultItem}>
+                  <span style={styles.resultLabel}>
+                    {language === 'telugu' ? 'విద్యుత్ ఖర్చు' : 'Electricity'}
                   </span>
+                  <span style={styles.resultValue}>₹{schedule.electricityCost}</span>
                 </div>
               </div>
 
-              {/* Tips */}
-              <div style={styles.tipsSection}>
-                <h3 style={styles.tipsTitle}>???? {t.tips}</h3>
-                <ul style={styles.tipsList}>
-                  {schedule.tips.map((tip, index) => (
-                    <li key={index} style={styles.tipItem}>{tip}</li>
-                  ))}
-                </ul>
-              </div>
-
-              <button onClick={savePlan} style={styles.saveButton}>
-                ???? {t.savePlan}
+              {/* Save Button - THIS WAS MISSING */}
+              <button 
+                onClick={savePlan}
+                style={styles.saveButton}
+              >
+                💾 {language === 'telugu' ? 'ప్లాన్ సేవ్ చేయి' : 'Save Plan to Database'}
               </button>
+
+              {/* Success Message - Shows when saved */}
+              <p style={styles.note}>
+                {language === 'telugu' 
+                  ? 'ప్లాన్ సేవ్ చేయడానికి పై బటన్ నొక్కండి' 
+                  : 'Click the Save button to store this plan'}
+              </p>
             </>
           ) : (
             <div style={styles.placeholder}>
-              <span style={styles.placeholderIcon}>????</span>
-              <h3 style={styles.placeholderText}>
+              <span style={styles.placeholderIcon}>🌱</span>
+              <p style={styles.placeholderText}>
                 {language === 'telugu' 
-                  ? '????????? ??????????????? ????????? ???????????????????????? ?????????????????????????????????' 
+                  ? 'పంట మరియు నేల ఎంచుకుని లెక్కించండి' 
                   : 'Select crop and soil to calculate'}
-              </h3>
+              </p>
             </div>
           )}
         </div>
       </div>
-
-      {/* Recent Plans */}
-      {savedPlans.length > 0 && (
-        <div style={styles.historySection}>
-          <h2 style={styles.sectionTitle}>{t.recentPlans}</h2>
-          <div style={styles.historyGrid}>
-            {savedPlans.slice(0, 5).map((plan, index) => (
-              <div key={index} style={styles.historyCard}>
-                <div style={styles.historyHeader}>
-                  <span style={styles.historyCrop}>{plan.crop}</span>
-                  <span style={styles.historyDate}>
-                    {new Date(plan.date).toLocaleDateString()}
-                  </span>
-                </div>
-                <div style={styles.historyDetails}>
-                  <span>???? {plan.totalWater} L</span>
-                  <span>?????? {plan.pumpTime?.display || `${plan.pumpTime?.totalMinutes} min`}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 };
@@ -438,31 +302,36 @@ const styles = {
   },
   title: {
     color: '#2E7D32',
+    fontSize: '28px',
     marginBottom: '30px',
-    fontSize: '28px'
+    textAlign: 'center'
   },
   grid: {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr',
-    gap: '30px',
-    marginBottom: '40px'
+    gap: '30px'
   },
   formCard: {
     backgroundColor: 'white',
     padding: '30px',
     borderRadius: '15px',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
+    boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
   },
   resultCard: {
     backgroundColor: 'white',
     padding: '30px',
     borderRadius: '15px',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
+    boxShadow: '0 4px 6px rgba(0,0,0,0.1)'
   },
   sectionTitle: {
     color: '#333',
     marginBottom: '20px',
-    fontSize: '20px'
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px'
+  },
+  cropIcon: {
+    fontSize: '24px'
   },
   formGroup: {
     marginBottom: '20px'
@@ -490,12 +359,6 @@ const styles = {
     borderRadius: '8px',
     outline: 'none'
   },
-  helpText: {
-    display: 'block',
-    marginTop: '5px',
-    color: '#999',
-    fontSize: '12px'
-  },
   calculateButton: {
     width: '100%',
     padding: '14px',
@@ -506,152 +369,61 @@ const styles = {
     fontSize: '16px',
     fontWeight: '600',
     cursor: 'pointer',
-    marginTop: '10px'
+    marginTop: '10px',
+    transition: 'background-color 0.3s',
+    ':hover': {
+      backgroundColor: '#45a049'
+    }
   },
-  waterSummary: {
+  resultGrid: {
     display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
+    gridTemplateColumns: 'repeat(2, 1fr)',
     gap: '15px',
-    marginBottom: '20px'
+    marginBottom: '25px'
   },
-  waterBox: {
-    backgroundColor: '#e8f5e9',
-    padding: '15px',
-    borderRadius: '10px',
-    textAlign: 'center'
-  },
-  waterValue: {
-    display: 'block',
-    fontSize: '24px',
-    fontWeight: 'bold',
-    color: '#2E7D32'
-  },
-  waterLabel: {
-    fontSize: '12px',
-    color: '#666'
-  },
-  pumpTimeCard: {
-    backgroundColor: '#fff3e0',
-    padding: '20px',
-    borderRadius: '12px',
-    marginBottom: '20px',
-    border: '2px solid #FF9800'
-  },
-  pumpTimeTitle: {
-    color: '#F57C00',
-    textAlign: 'center',
-    marginBottom: '15px',
-    fontSize: '18px'
-  },
-  pumpTimeGrid: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: '15px',
-    marginBottom: '15px'
-  },
-  pumpTimeBox: {
-    backgroundColor: 'white',
+  resultItem: {
+    backgroundColor: '#f8f9fa',
     padding: '15px',
     borderRadius: '8px',
     textAlign: 'center'
   },
-  pumpTimeValue: {
+  resultLabel: {
     display: 'block',
-    fontSize: '28px',
-    fontWeight: 'bold',
-    color: '#F57C00'
-  },
-  pumpTimeLabel: {
     fontSize: '12px',
-    color: '#666'
-  },
-  pumpTimeDetail: {
-    textAlign: 'center',
-    marginBottom: '15px'
-  },
-  pumpTimeDisplay: {
-    fontSize: '20px',
-    fontWeight: 'bold',
-    color: '#F57C00'
-  },
-  pumpTimeNote: {
-    fontSize: '14px',
-    color: '#999',
-    marginLeft: '10px'
-  },
-  progressBar: {
-    height: '8px',
-    backgroundColor: '#e0e0e0',
-    borderRadius: '4px',
-    overflow: 'hidden',
-    marginBottom: '5px'
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: '#F57C00',
-    transition: 'width 0.3s'
-  },
-  progressNote: {
-    display: 'block',
-    fontSize: '11px',
-    color: '#999',
-    textAlign: 'right'
-  },
-  infoGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(3, 1fr)',
-    gap: '10px',
-    marginBottom: '20px'
-  },
-  infoBox: {
-    backgroundColor: '#f5f5f5',
-    padding: '10px',
-    borderRadius: '8px',
-    textAlign: 'center'
-  },
-  infoLabel: {
-    display: 'block',
-    fontSize: '11px',
     color: '#666',
     marginBottom: '5px'
   },
-  infoValue: {
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#333'
-  },
-  tipsSection: {
-    backgroundColor: '#f5f5f5',
-    padding: '15px',
-    borderRadius: '8px',
-    marginBottom: '20px'
-  },
-  tipsTitle: {
-    color: '#333',
-    marginBottom: '10px',
-    fontSize: '16px'
-  },
-  tipsList: {
-    margin: 0,
-    paddingLeft: '20px'
-  },
-  tipItem: {
-    marginBottom: '8px',
-    color: '#666'
+  resultValue: {
+    display: 'block',
+    fontSize: '18px',
+    fontWeight: 'bold',
+    color: '#2E7D32'
   },
   saveButton: {
     width: '100%',
-    padding: '14px',
+    padding: '16px',
     backgroundColor: '#2196F3',
     color: 'white',
     border: 'none',
     borderRadius: '8px',
-    fontSize: '16px',
-    cursor: 'pointer'
+    fontSize: '18px',
+    fontWeight: 'bold',
+    cursor: 'pointer',
+    marginTop: '10px',
+    transition: 'background-color 0.3s',
+    ':hover': {
+      backgroundColor: '#1976D2'
+    }
+  },
+  note: {
+    textAlign: 'center',
+    color: '#999',
+    fontSize: '12px',
+    marginTop: '10px'
   },
   placeholder: {
     textAlign: 'center',
-    padding: '40px',
+    padding: '60px 20px',
     color: '#999'
   },
   placeholderIcon: {
@@ -660,44 +432,7 @@ const styles = {
     marginBottom: '10px'
   },
   placeholderText: {
-    fontSize: '16px',
-    fontWeight: 'normal'
-  },
-  historySection: {
-    backgroundColor: 'white',
-    padding: '20px',
-    borderRadius: '15px',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
-  },
-  historyGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-    gap: '15px',
-    marginTop: '15px'
-  },
-  historyCard: {
-    backgroundColor: '#f5f5f5',
-    padding: '15px',
-    borderRadius: '8px'
-  },
-  historyHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    marginBottom: '10px'
-  },
-  historyCrop: {
-    fontWeight: '600',
-    color: '#2E7D32'
-  },
-  historyDate: {
-    fontSize: '12px',
-    color: '#999'
-  },
-  historyDetails: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: '13px',
-    color: '#666'
+    fontSize: '16px'
   }
 };
 

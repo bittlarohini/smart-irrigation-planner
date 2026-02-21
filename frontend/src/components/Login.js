@@ -7,7 +7,6 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   
   const { login, language } = useAuth();
   const navigate = useNavigate();
@@ -17,98 +16,76 @@ const Login = () => {
     setLoading(true);
     setError('');
 
-    const result = await login(email, password);
-    
-    if (result.success) {
+    // Mock login - accept any credentials for demo
+    if (email && password) {
+      await login(email, password);
       navigate('/dashboard');
     } else {
-      setError(language === 'telugu' 
-        ? '????????????????????? ???????????? ??????????????????????????? ???????????????' 
-        : 'Invalid email or password');
+      setError('Please enter email and password');
     }
     
     setLoading(false);
   };
 
-  // Telugu translations
-  const t = {
-    welcome: language === 'telugu' ? '?????????????????????' : 'Welcome Back',
-    subtitle: language === 'telugu' 
-      ? '?????? ???????????????????????? ?????????????????? ??????????????????' 
-      : 'Login to your account',
-    email: language === 'telugu' ? '?????????????????????' : 'Email',
-    password: language === 'telugu' ? '???????????????????????????' : 'Password',
-    login: language === 'telugu' ? '??????????????????' : 'Login',
-    loggingIn: language === 'telugu' ? '?????????????????? ????????????????????????...' : 'Logging in...',
-    noAccount: language === 'telugu' 
-      ? '???????????? ????????????? ??????????????? ??????????????????' 
-      : 'Don\'t have an account? Register',
-    forgotPassword: language === 'telugu' 
-      ? '??????????????????????????? ??????????????????????????????????' 
-      : 'Forgot Password?',
-    show: language === 'telugu' ? '?????????????????????' : 'Show',
-    hide: language === 'telugu' ? '????????????' : 'Hide'
+  // Simple text based on language
+  const text = {
+    welcome: language === 'telugu' ? 'స్వాగతం' : 'Welcome Back',
+    subtitle: language === 'telugu' ? 'మీ ఖాతాలోకి లాగిన్ చేయండి' : 'Login to your account',
+    email: language === 'telugu' ? 'ఇమెయిల్' : 'Email',
+    password: language === 'telugu' ? 'పాస్వర్డ్' : 'Password',
+    login: language === 'telugu' ? 'లాగిన్' : 'Login',
+    loggingIn: language === 'telugu' ? 'లాగిన్ అవుతోంది...' : 'Logging in...',
+    noAccount: language === 'telugu' ? 'ఖాతా లేదా?' : "Don't have an account?",
+    register: language === 'telugu' ? 'నమోదు చేయండి' : 'Register',
+    forgotPassword: language === 'telugu' ? 'పాస్వర్డ్ మర్చిపోయారా?' : 'Forgot Password?',
+    free: language === 'telugu' ? 'ఉచితం' : 'Free',
+    telugu: language === 'telugu' ? 'తెలుగు' : 'Telugu',
+    offline: language === 'telugu' ? 'ఆఫ్‌లైన్' : 'Offline'
   };
 
   return (
     <div style={styles.container}>
       <div style={styles.card}>
-        {/* Header with Farm Icon */}
         <div style={styles.header}>
-          <span style={styles.icon}>????</span>
-          <h1 style={styles.title}>{t.welcome}</h1>
-          <p style={styles.subtitle}>{t.subtitle}</p>
+          <span style={styles.icon}>🚜</span>
+          <h1 style={styles.title}>{text.welcome}</h1>
+          <p style={styles.subtitle}>{text.subtitle}</p>
         </div>
 
-        {/* Error Message */}
         {error && (
           <div style={styles.error}>
-            ?????? {error}
+            ⚠️ {error}
           </div>
         )}
 
-        {/* Login Form */}
         <form onSubmit={handleSubmit} style={styles.form}>
           <div style={styles.inputGroup}>
-            <label style={styles.label}>{t.email}</label>
-            <div style={styles.inputWrapper}>
-              <span style={styles.inputIcon}>????</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                style={styles.input}
-                placeholder="farmer@example.com"
-                required
-              />
-            </div>
+            <label style={styles.label}>{text.email}</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              style={styles.input}
+              placeholder="farmer@example.com"
+              required
+            />
           </div>
 
           <div style={styles.inputGroup}>
-            <label style={styles.label}>{t.password}</label>
-            <div style={styles.inputWrapper}>
-              <span style={styles.inputIcon}>????</span>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={styles.input}
-                placeholder="????????????????????????"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                style={styles.showPassword}
-              >
-                {showPassword ? '???????' : '?????????????????'}
-              </button>
-            </div>
+            <label style={styles.label}>{text.password}</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              style={styles.input}
+              placeholder="••••••••"
+              required
+            />
           </div>
 
           <div style={styles.forgotPassword}>
             <Link to="/forgot-password" style={styles.forgotLink}>
-              {t.forgotPassword}
+              {text.forgotPassword}
             </Link>
           </div>
 
@@ -120,31 +97,29 @@ const Login = () => {
               opacity: loading ? 0.7 : 1
             }}
           >
-            {loading ? t.loggingIn : t.login}
+            {loading ? text.loggingIn : text.login}
           </button>
         </form>
 
-        {/* Register Link */}
         <div style={styles.register}>
-          <p>{t.noAccount}</p>
+          <p>{text.noAccount}</p>
           <Link to="/register" style={styles.registerLink}>
-            {language === 'telugu' ? '??????????????? ??????????????????' : 'Register Now'}
+            {text.register}
           </Link>
         </div>
 
-        {/* Farmer-Friendly Features */}
         <div style={styles.features}>
           <div style={styles.feature}>
-            <span>????</span>
-            <span>{language === 'telugu' ? '???????????????' : 'Free'}</span>
+            <span>🌾</span>
+            <span>{text.free}</span>
           </div>
           <div style={styles.feature}>
-            <span>???????</span>
-            <span>{language === 'telugu' ? '??????????????????' : 'Telugu'}</span>
+            <span>🗣️</span>
+            <span>{text.telugu}</span>
           </div>
           <div style={styles.feature}>
-            <span>????</span>
-            <span>{language === 'telugu' ? '????????????????????????' : 'Offline'}</span>
+            <span>📴</span>
+            <span>{text.offline}</span>
           </div>
         </div>
       </div>
@@ -194,8 +169,7 @@ const styles = {
     padding: '12px',
     borderRadius: '8px',
     marginBottom: '20px',
-    fontSize: '14px',
-    border: '1px solid #ffcdd2'
+    fontSize: '14px'
   },
   form: {
     marginBottom: '20px'
@@ -210,34 +184,13 @@ const styles = {
     fontSize: '14px',
     fontWeight: '500'
   },
-  inputWrapper: {
-    position: 'relative',
-    display: 'flex',
-    alignItems: 'center'
-  },
-  inputIcon: {
-    position: 'absolute',
-    left: '12px',
-    fontSize: '16px',
-    color: '#999'
-  },
   input: {
     width: '100%',
-    padding: '12px 40px 12px 40px',
+    padding: '12px',
     fontSize: '16px',
     border: '2px solid #e0e0e0',
-    borderRadius: '10px',
-    outline: 'none',
-    transition: 'border-color 0.3s'
-  },
-  showPassword: {
-    position: 'absolute',
-    right: '12px',
-    background: 'none',
-    border: 'none',
-    fontSize: '16px',
-    cursor: 'pointer',
-    color: '#999'
+    borderRadius: '8px',
+    outline: 'none'
   },
   forgotPassword: {
     textAlign: 'right',
@@ -254,11 +207,10 @@ const styles = {
     backgroundColor: '#4CAF50',
     color: 'white',
     border: 'none',
-    borderRadius: '10px',
+    borderRadius: '8px',
     fontSize: '16px',
     fontWeight: '600',
-    cursor: 'pointer',
-    transition: 'background-color 0.3s'
+    cursor: 'pointer'
   },
   register: {
     textAlign: 'center',
